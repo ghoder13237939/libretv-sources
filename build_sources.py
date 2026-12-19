@@ -1,112 +1,142 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-自动测活采集站，生成 LibreTV 可订阅的 sources.json
-放在仓库根目录，由 GitHub Actions 定时执行
-"""
-
+import requests
 import json
 import re
-import urllib.request
-import urllib.error
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import time
+from datetime import datetime
 
-# ========== 在这里维护你的候选域名 ==========
-CANDIDATES = [
+# ========== 基础配置 ==========
+# 基础保底源（直接内置了扩充的高质量源，防止自动发现全挂了）
+BASE_SOURCES = [
+    # 经典稳定源
     "https://www.hongniuzy2.com",
     "http://api.apibdzy.com",
     "https://api.ukuapi.com",
     "http://api.fqzy.cc",
     "http://www.kuaibozy.com",
-    "http://zy.yilans.net:8090",
     "https://cj.ffzyapi.com",
     "https://heimuer.tv",
     "https://tyyszy.com",
     "https://caiji.qhzyapi.com",
     "http://haiwaikan.com",
+    # 扩充的高质量源
+    "http://cj.lziapi.com",
+    "http://api.1080zyku.com",
+    "https://zy.zcocc.com",
+    "https://zy.kuluni.cn",
+    "http://api.wlzhan.com",
+    "https://zy.3487.top",
+    "https://www.ruyicy.com",
+    "https://api.wujinapi.me",
+    "https://zy.aoxtv.com",
+    "https://www.hanlanyun.vip",
     "http://ys9.cttv.vip",
+    "http://zy.yilans.net:8090"
 ]
 
-# 需要特殊路径的站点
-SPECIAL_API = {
-    "http://www.kuaibozy.com": "/api.php/provide/vod/from/kbm3u8/",
-    "https://api.ukuapi.com": "/api.php/provide/vod/",
-}
+# 自动发现的来源（去这些公开仓库里抓域名）
+DISCOVERY_URLS = [
+    "https://raw.githubusercontent.com/LibreSpark/LibreTV/main/src/config/api.json",
+    "https://raw.githubusercontent.com/ly525/livestream_2025/main/api.json",
+    "https://raw.githubusercontent.com/lllyasviel/Fooocus/main/maccms.txt",
+]
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    "Accept": "application/json, text/plain, */*",
-}
+# ========== 自动发现模块 ==========
+def discover_sources():
+    """从公开仓库自动抓取采集站域名"""
+    discovered = set()
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    
+    for url in DISCOVERY_URLS:
+        try:
+            resp = requests.get(url, headers=headers, timeout=10)
+            if resp.status_code == 200:
+                text = resp.text
+                # 用正则提取所有 http/https 开头的域名
+                domains = re.findall(r'https?://[^\s"\'<>]+', text)
+                for d in domains:
+                    # 清理掉路径，只保留域名部分
+                    clean = d.split('/api.php')[0].rstrip('/')
+                    if 'api.php' in d or 'provide/vod' in d:
+                        discovered.add(clean)
+        except:
+            continue
+    
+    return list(discovered)
 
-TIMEOUT = 15
-# ==========================================
-
-
-def api_path(url):
-    """返回该站点的完整接口地址"""
-    base = url.rstrip("/")
-    if base in SPECIAL_API:
-        return base + SPECIAL_API[base]
-    return base + "/api.php/provide/vod/"
-
-
-def check(url):
-    """测活：返回 (url, ok, msg)"""
-    api = api_path(url)
+# ========== 测活模块 ==========
+def test_source(domain):
+    """测试单个源是否可用"""
+    api_url = f"{domain}/api.php/provide/vod/?ac=list"
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    
     try:
-        req = urllib.request.Request(api, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            body = resp.read(2048).decode("utf-8", "ignore")
-            if "list" in body or "vod_name" in body or "class" in body:
-                return url, True, "200+valid"
-            return url, False, "200 but unexpected body"
-    except urllib.error.HTTPError as e:
-        return url, False, f"HTTP {e.code}"
-    except urllib.error.URLError as e:
-        return url, False, f"URLError {e.reason}"
-    except Exception as e:
-        return url, False, str(e)[:60]
+        start = time.time()
+        resp = requests.get(api_url, headers=headers, timeout=8)
+        elapsed = time.time() - start
+        
+        if resp.status_code == 200:
+            data = resp.json()
+            # 检查是否返回了正常的视频列表结构
+            if 'list' in data and len(data['list']) > 0:
+                return {
+                    "domain": domain,
+                    "available": True,
+                    "speed": round(elapsed, 2),
+                    "count": len(data['list'])
+                }
+    except:
+        pass
+    
+    return {"domain": domain, "available": False, "speed": 0, "count": 0}
 
-
-def name_of(url):
-    return re.sub(r"^https?://", "", url).split("/")[0]
-
-
+# ========== 主程序 ==========
 def main():
-    alive = []
-    with ThreadPoolExecutor(max_workers=12) as pool:
-        futures = {pool.submit(check, u): u for u in CANDIDATES}
-        for fut in as_completed(futures):
-            url, ok, msg = fut.result()
-            flag = "OK  " if ok else "FAIL"
-            print(f"{flag} {url}  ({msg})")
-            if ok:
-                alive.append(url)
-
-    # 生成 sources.json
-    sources = []
-    for url in alive:
-        n = name_of(url)
-        sources.append({
-            "key": n,
-            "name": n,
-            "api": api_path(url),
+    print(f"[{datetime.now()}] 开始自动发现源...")
+    
+    # 1. 自动发现新源
+    discovered = discover_sources()
+    print(f"自动发现 {len(discovered)} 个候选域名")
+    
+    # 2. 合并保底源和发现的源，去重
+    all_candidates = list(set(BASE_SOURCES + discovered))
+    print(f"合并后共 {len(all_candidates)} 个候选源，开始测活...")
+    
+    # 3. 逐个测活
+    results = []
+    for domain in all_candidates:
+        print(f"  测试: {domain}")
+        result = test_source(domain)
+        results.append(result)
+        if result['available']:
+            print(f"    ✅ 可用 ({result['speed']}s, {result['count']}条)")
+        else:
+            print(f"    ❌ 不可用")
+    
+    # 4. 筛选可用源，按速度排序
+    available = [r for r in results if r['available']]
+    available.sort(key=lambda x: x['speed'])
+    
+    # 5. 生成 LibreTV 格式的 sources.json
+    output = []
+    for r in available:
+        domain = r['domain']
+        name = domain.replace('https://', '').replace('http://', '').split('/')[0]
+        output.append({
+            "key": name,
+            "name": name,
+            "api": f"{domain}/api.php/provide/vod/",
             "detail": "",
             "playUrl": "",
             "type": 1,
             "searchable": True,
-            "quickSearch": True,
+            "quickSearch": True
         })
+    
+    # 6. 写入文件
+    with open('sources.json', 'w', encoding='utf-8') as f:
+        json.dump(output, f, ensure_ascii=False, indent=2)
+    
+    print(f"\n✅ 完成！共 {len(output)} 个可用源已写入 sources.json")
 
-    with open("sources.json", "w", encoding="utf-8") as f:
-        json.dump(sources, f, ensure_ascii=False, indent=2)
-
-    # 生成空的 live.m3u，避免 Actions 提交时报文件不存在
-    with open("live.m3u", "w", encoding="utf-8") as f:
-        f.write("#EXTM3U\n")
-
-    print(f"\n共 {len(alive)}/{len(CANDIDATES)} 个源可用，已写入 sources.json")
-
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
