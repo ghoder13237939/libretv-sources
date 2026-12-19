@@ -45,7 +45,7 @@ def discover_sources():
     """从公开仓库自动抓取采集站域名"""
     discovered = set()
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-    
+
     for url in DISCOVERY_URLS:
         try:
             resp = requests.get(url, headers=headers, timeout=10)
@@ -60,47 +60,47 @@ def discover_sources():
                         discovered.add(clean)
         except:
             continue
-    
+
     return list(discovered)
 
 # ========== 测活模块 ==========
 def test_source(domain):
-    """测试单个源是否可用"""
+    """测试单个源是否可用（放宽判断：能返回正常 JSON 结构即可）"""
     api_url = f"{domain}/api.php/provide/vod/?ac=list"
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-    
+
     try:
         start = time.time()
         resp = requests.get(api_url, headers=headers, timeout=8)
         elapsed = time.time() - start
-        
+
         if resp.status_code == 200:
             data = resp.json()
-            # 检查是否返回了正常的视频列表结构
-            if 'list' in data and len(data['list']) > 0:
+            # 【关键修改】只要返回了 list 或 class 任意一个字段，就认为接口是活的
+            if 'list' in data or 'class' in data:
                 return {
                     "domain": domain,
                     "available": True,
                     "speed": round(elapsed, 2),
-                    "count": len(data['list'])
+                    "count": len(data.get('list', []))
                 }
     except:
         pass
-    
+
     return {"domain": domain, "available": False, "speed": 0, "count": 0}
 
 # ========== 主程序 ==========
 def main():
     print(f"[{datetime.now()}] 开始自动发现源...")
-    
+
     # 1. 自动发现新源
     discovered = discover_sources()
     print(f"自动发现 {len(discovered)} 个候选域名")
-    
+
     # 2. 合并保底源和发现的源，去重
     all_candidates = list(set(BASE_SOURCES + discovered))
     print(f"合并后共 {len(all_candidates)} 个候选源，开始测活...")
-    
+
     # 3. 逐个测活
     results = []
     for domain in all_candidates:
@@ -108,14 +108,14 @@ def main():
         result = test_source(domain)
         results.append(result)
         if result['available']:
-            print(f"    ✅ 可用 ({result['speed']}s, {result['count']}条)")
+            print(f"    OK 可用 ({result['speed']}s, {result['count']}条)")
         else:
-            print(f"    ❌ 不可用")
-    
+            print(f"    FAIL 不可用")
+
     # 4. 筛选可用源，按速度排序
     available = [r for r in results if r['available']]
     available.sort(key=lambda x: x['speed'])
-    
+
     # 5. 生成 LibreTV 格式的 sources.json
     output = []
     for r in available:
@@ -131,12 +131,12 @@ def main():
             "searchable": True,
             "quickSearch": True
         })
-    
+
     # 6. 写入文件
     with open('sources.json', 'w', encoding='utf-8') as f:
         json.dump(output, f, ensure_ascii=False, indent=2)
-    
-    print(f"\n✅ 完成！共 {len(output)} 个可用源已写入 sources.json")
+
+    print(f"\n完成！共 {len(output)} 个可用源已写入 sources.json")
 
 if __name__ == '__main__':
     main()
