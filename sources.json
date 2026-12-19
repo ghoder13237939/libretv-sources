@@ -1,0 +1,62 @@
+[
+  {
+    "key": "www.hongniuzy2.com",
+    "name": "www.hongniuzy2.com",
+    "api": "https://www.hongniuzy2.com/api.php/provide/vod/",
+    "detail": "",
+    "playUrl": "",
+    "type": 1,
+    "searchable": true,
+    "quickSearch": true
+  },
+  {
+    "key": "api.apibdzy.com",
+    "name": "api.apibdzy.com",
+    "api": "http://api.apibdzy.com/api.php/provide/vod/",
+    "detail": "",
+    "playUrl": "",
+    "type": 1,
+    "searchable": true,
+    "quickSearch": true
+  },
+  {
+    "key": "api.ukuapi.com",
+    "name": "api.ukuapi.com",
+    "api": "https://api.ukuapi.com/api.php/provide/vod/",
+    "detail": "",
+    "playUrl": "",
+    "type": 1,
+    "searchable": true,
+    "quickSearch": true
+  },
+  {
+    "key": "tyyszy.com",
+    "name": "tyyszy.com",
+    "api": "https://tyyszy.com/api.php/provide/vod/",
+    "detail": "",
+    "playUrl": "",
+    "type": 1,
+    "searchable": true,
+    "quickSearch": true
+  },
+  {
+    "key": "haiwaikan.com",
+    "name": "haiwaikan.com",
+    "api": "http://haiwaikan.com/api.php/provide/vod/",
+    "detail": "",
+    "playUrl": "",
+    "type": 1,
+    "searchable": true,
+    "quickSearch": true
+  },
+  {
+    "key": "cj.ffzyapi.com",
+    "name": "cj.ffzyapi.com",
+    "api": "https://cj.ffzyapi.com/api.php/provide/vod/",
+    "detail": "",
+    "playUrl": "",
+    "type": 1,
+    "searchable": true,
+    "quickSearch": true
+  }
+]
