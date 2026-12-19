@@ -2,29 +2,37 @@ name: update-sources
 
 on:
   schedule:
-    - cron: '0 1 * * *'
+    # 每天凌晨 1 点（北京时间）自动运行
+    - cron: '0 17 * * *'
   workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+    permissions:
+      contents: write
 
-      - uses: actions/setup-python@v5
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Python 环境
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.10'
+
+      # 【修复点1】安装缺失的 requests 库
+      - name: 安装依赖
+        run: pip install requests
 
       - name: 生成源列表
         run: python build_sources.py
 
-      - name: 提交结果
+      # 【修复点2】智能提交，没更新就不报错
+      - name: 提交并推送更新
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add sources.json live.m3u
-          git commit -m "auto update $(date -u '+%Y-%m-%d %H:%M')" || echo "无变更"
-          git push
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+          git add sources.json
+          # 检查是否有变更，有变更才提交和推送
+          git diff --quiet && echo "没有新变更，跳过提交" || (git commit -m "自动更新源列表" && git push)
