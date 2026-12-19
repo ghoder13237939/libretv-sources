@@ -31,6 +31,16 @@ BASE_SOURCES = [
     "https://www.hanlanyun.vip",
     "http://ys9.cttv.vip",
     "http://zy.yilans.net:8090"
+    "https://api.310tv.com",
+    "https://cj.xn--zckx5a15a.com",
+    "http://api.47api.com",
+    "https://zy.zcocc.com",
+    "https://api.wujinapi.me",
+    "http://cj.lziapi.com",
+    "https://zy.kuluni.cn",
+    "http://api.wlzhan.com",
+    "https://www.ruyicy.com",
+    "https://zy.aoxtv.com"
 ]
 
 # 自动发现的来源（去这些公开仓库里抓域名）
